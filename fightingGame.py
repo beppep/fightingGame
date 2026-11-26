@@ -5497,7 +5497,7 @@ def fightingGameMain():
         choices = []
         skinChoice = 0
         skinChoices = []
-        num = 0
+        num = State.selectNum  # cursor keeps its spot between games
         myfont = pygame.font.SysFont("Calibri", 100)
         myfont2 = pygame.font.SysFont("Calibri", 20)
         pressed = pygame.key.get_pressed()
@@ -5618,24 +5618,37 @@ def fightingGameMain():
                 if Player.AIoption == 4:
                     Player.AIoption = 0
                     State.playerCount += 1
+                    # slot 0 rejoins in front of picks already made; redo them so order stays right
+                    del choices[0:]
+                    del skinChoices[0:]
                 if Player.AIoption == 3:
                     State.playerCount -= 1
+                    # drop this player's pick, like the disconnect handler does
+                    if len(choices) > 0:
+                        choices.pop(0)
+                        skinChoices.pop(0)
                 lag += 0.2
             if pressed[pygame.K_2]:
                 Player.AI2option += 1
+                player2_slot = 1 if Player.AIoption != 3 else 0
                 if Player.AI2option == 4:
                     Player.AI2option = 0
                     State.playerCount += 1
+                    del choices[player2_slot:]
+                    del skinChoices[player2_slot:]
                 if Player.AI2option == 3:
                     State.playerCount -= 1
+                    if len(choices) > player2_slot:
+                        choices.pop(player2_slot)
+                        skinChoices.pop(player2_slot)
                 lag += 0.2
             if pressed[pygame.K_RETURN] or pressed[pygame.K_SPACE]:
                 actions["2"] = True
 
             if State.playerCount >= 2 or 1: # no epilepsy trailer shenanigans ig
-                is_stick_selecting = (len(choices) >= non_stick_players)
+                idx = len(choices) - non_stick_players
+                is_stick_selecting = (0 <= idx < len(sticks))
                 if is_stick_selecting:
-                    idx = len(choices) - non_stick_players
                     stick = sticks[idx]
                     control = stick_controls[idx]
                     hat_x, hat_y = stick.get_hat(0)
@@ -5655,11 +5668,13 @@ def fightingGameMain():
                         actions["1"] = True
                     if stick.get_button(control["3"]):
                         actions["3"] = True
-                else:
+                elif len(choices) < non_stick_players:
                     control = keyboard_controls[len(choices)]
                     for action, key in control.items():
                         if pressed[key]:
                             actions[action] = True
+                # else: nobody left who can select (all keyboard slots off and
+                # no controller joined) - wait for a toggle or a controller
 
                 if actions["a"]:
                     num -= 1
@@ -5696,6 +5711,7 @@ def fightingGameMain():
                     # num=0
                     lag += 0.5
                 if len(choices) >= State.playerCount:
+                    State.selectNum = num
                     return (choices, skinChoices, sticks)
 
             # draw
@@ -5884,6 +5900,7 @@ def fightingGameMain():
     pygame.joystick.init()
     State.playerCount = 2
     State.frameRate = 60
+    State.selectNum = 0
     State.jump_out = False
     Player.AIoption = 1  # 0:IOP 1:XCV 2:ai 3:off
     Player.AI2option = 1  # 0:XCV 1:IOP 2:ai 3:off
@@ -5998,15 +6015,20 @@ def fightingGameMain():
     return
 
 
+import sys
+
 if __name__=="__main__":
-    filepath=os.path.join("fightingGameFiles")
+    if hasattr(sys, '_MEIPASS'): #pyinstaller build of this game alone
+        filepath = os.path.join(sys._MEIPASS, "fightingGameFiles")
+    else: #anchor to this file so it works from any working directory
+        filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fightingGameFiles")
     fightingGameMain()
     pygame.quit() #?
     quit() #?
 else:
-    filepath=os.path.join("launcherFiles","fightingGameFiles")
-    import sys
-    if hasattr(sys, '_MEIPASS'):
-        filepath = os.path.join(sys._MEIPASS, filepath)
+    if hasattr(sys, '_MEIPASS'): #launcher pyinstaller build (--add-data "launcherFiles;launcherFiles")
+        filepath = os.path.join(sys._MEIPASS, "launcherFiles", "fightingGameFiles")
+    else: #launcher run from source; assets sit next to this file in launcherFiles
+        filepath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fightingGameFiles")
     #pygame.quit()
     #quit() #bad for pyinstaller??
